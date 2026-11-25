@@ -527,8 +527,9 @@ function paginaProyeccion(f: FiltrosSeguimiento, hasta?: string): DefRegion[] {
         { concepto: "Planilla de desarrollo: columna Importe Fact Desa", sgr: c.planillaDesa.sgr, monto: c.planillaDesa.monto },
         { concepto: "Planilla de testing: columna Importe Fact Desa (desarrollo de SGR ya en testing)", sgr: c.planillaTestDesa.sgr, monto: c.planillaTestDesa.monto },
         { concepto: "Planilla de testing: columna Importe Fact Test", sgr: c.planillaTest.sgr, monto: c.planillaTest.monto },
-        { concepto: "Cartera en curso", sgr: p.items.filter((i) => i.origen === "en_curso").length, monto: c.planillaDesa.monto + c.planillaTestDesa.monto + c.planillaTest.monto },
-        { concepto: "Más: implementados en el mes (planilla de facturación)", sgr: c.implementados.sgr, monto: c.implementados.monto },
+        { concepto: "Total tomado de las planillas en curso", sgr: p.items.filter((i) => i.origen === "en_curso").length + c.yaImplementados.sgr, monto: c.planillaDesa.monto + c.planillaTestDesa.monto + c.planillaTest.monto },
+        { concepto: "Menos: SGR en curso que ya figuran implementados", sgr: c.yaImplementados.sgr, monto: -c.yaImplementados.monto },
+        { concepto: "Más: implementados en el mes en curso (planilla de facturación, fecha de implementación)", sgr: c.implementados.sgr, monto: c.implementados.monto },
         { concepto: "Total de la proyección", sgr: c.total.sgr, monto: c.total.monto },
         { concepto: "Reparto: ya entregado en el mes en curso", sgr: de("entregado").length, monto: monto(de("entregado")) },
         { concepto: "Reparto: por entregar hasta diciembre", sgr: de("proyectado", (m) => m !== "siguiente").length, monto: monto(de("proyectado", (m) => m !== "siguiente")) },
@@ -536,7 +537,6 @@ function paginaProyeccion(f: FiltrosSeguimiento, hasta?: string): DefRegion[] {
         { concepto: "Reparto: vencidos sin entregar", sgr: de("vencido").length, monto: monto(de("vencido")) },
         { concepto: "Reparto: no iniciados", sgr: de("no_iniciado").length, monto: monto(de("no_iniciado")) },
         { concepto: "Reparto: sin fecha vigente", sgr: de("sin_fecha").length, monto: monto(de("sin_fecha")) },
-        { concepto: "Reparto: entregados en meses anteriores, sin implementar", sgr: de("entregado_antes").length, monto: monto(de("entregado_antes")) },
         { concepto: "No se toma todavía: planilla de desarrollo, columna Importe Fact Test", sgr: c.noTomadoDesa.sgr, monto: c.noTomadoDesa.monto },
       ];
       return una({ id: "conciliacion", titulo: "Conciliación con las planillas",
@@ -545,11 +545,10 @@ function paginaProyeccion(f: FiltrosSeguimiento, hasta?: string): DefRegion[] {
     } },
     { id: "detalle", titulo: "Detalle por SGR", construir: async () => {
       const p = await datos();
-      const destino = (i: ItemProyeccion) => i.destino === "entregado" ? `${nombreCol(i.mes!)}: entregado`
-        : i.destino === "entregado_antes" ? `Entregado antes del mes en curso (${i.fecha ? i.fecha.slice(5, 7) + "/" + i.fecha.slice(0, 4) : "s/f"})`
+      const destino = (i: ItemProyeccion) => i.destino === "entregado" ? `${nombreCol(i.mes!)}: implementado`
         : i.destino === "vencido" ? "Vencido sin entregar" : i.destino === "no_iniciado" ? "No iniciado"
         : i.destino === "sin_fecha" ? "Sin fecha vigente" : nombreCol(i.mes!);
-      const orden = { entregado: 0, proyectado: 1, vencido: 2, no_iniciado: 3, sin_fecha: 4, entregado_antes: 5 };
+      const orden = { entregado: 0, proyectado: 1, vencido: 2, no_iniciado: 3, sin_fecha: 4 };
       return una({
         id: "detalle", titulo: "Detalle por SGR",
         columnas: cols(["destino", "Mes asignado", "texto"], ["sgr", "SGR", "texto"], ["asunto", "Asunto", "texto"], ["escenario", "Escenario", "texto"],
@@ -557,10 +556,13 @@ function paginaProyeccion(f: FiltrosSeguimiento, hasta?: string): DefRegion[] {
           ["fecha", "Fecha que manda", "fecha"], ["base", "Fecha de", "texto"], ["estimada", "Fecha estimada", "texto"],
           ["desa", "Desarrollo (Gs.)", "gs"], ["test", "Testing (Gs.)", "gs"], ["total", "Total (Gs.)", "gs"], ["origen", "Origen", "texto"],
           ["desestimado", "Desestimado", "texto"], ["descuento", "Descuento (Gs.)", "gs"], ["corrido", "Pasa al mes siguiente por la fecha de corte", "texto"],
-          ["abierta", "Pausa en curso (fecha se sigue corriendo)", "texto"]),
+          ["abierta", "Pausa en curso (fecha se sigue corriendo)", "texto"],
+          ["pase", "Pendiente de pase a producción", "texto"]),
         filas: [...p.items].sort((a, b) => orden[a.destino] - orden[b.destino] || String(a.mes ?? "").localeCompare(String(b.mes ?? ""))).map((i) => ({
           destino: destino(i), sgr: i.id_req, asunto: i.asunto, escenario: ESCENARIOS[i.escenario], situacion: i.situacion, responsable: i.responsable,
-          lider: i.lider, tipo: i.tipo, fecha: i.fecha, base: i.base === "fin_testing" ? "Fin de testing" : "Fin de desarrollo",
+          lider: i.lider, tipo: i.tipo, fecha: i.fecha,
+          base: i.base === "implementacion" ? "Implementación" : i.base === "fin_testing" ? "Fin de testing" : "Fin de desarrollo",
+          pase: i.pendientePase ? "Sí" : "No",
           estimada: i.estimada ? "Sí" : "No", desa: i.desa, test: i.test, total: i.desa + i.test,
           origen: i.origen === "implementado" ? "Implementado" : "En curso",
           desestimado: i.desestimado ? "Sí" : "No", descuento: i.descuento,

@@ -17,7 +17,7 @@ export const metadata = { title: "Proyección de entregas" };
 const M = (v: number) => num(v / 1e6, 1);
 const nombreCol = (c: string, actual: string) =>
   c === "siguiente" ? "Año siguiente" : `${MESES[+c.slice(5, 7) - 1]} ${c.slice(0, 4)}${c === actual ? " (en curso)" : ""}`;
-const ORDEN = { entregado: 0, proyectado: 1, vencido: 2, no_iniciado: 3, sin_fecha: 4, entregado_antes: 5 };
+const ORDEN = { entregado: 0, proyectado: 1, vencido: 2, no_iniciado: 3, sin_fecha: 4 };
 
 export default async function Proyeccion({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sesion = await requerirSeccion("implementados");
@@ -47,7 +47,6 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
     ["Vencidos sin entregar", p.vencidos.sgr, p.vencidos.desa + p.vencidos.test],
     ["No iniciados", p.noIniciados.sgr, noIni],
     ["Sin fecha vigente", p.sinFecha.sgr, sinF],
-    ["Entregados en meses anteriores, todavía sin implementar", p.entregadosAntes.sgr, p.entregadosAntes.desa + p.entregadosAntes.test],
   ];
   const nombreMesLargo = (c: string) => MESES_LARGOS[+c.slice(5, 7) - 1];
 
@@ -63,12 +62,13 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
 
   const nombreMes = (m: string) => (+m.slice(0, 4) > p.anioCorte ? "el año siguiente" : MESES_LARGOS[+m.slice(5, 7) - 1]);
   const lectura = [
+    p.pendientesPase.sgr ? `${num(p.pendientesPase.sgr)} SGR terminaron su fase y esperan el pase a producción (${gsCorto(p.pendientesPase.monto)}). Figuran por entregar en ${nombreMesLargo(actual)} hasta que aparezcan implementados en la planilla de facturación.` : "",
     p.mesCerrado
       ? `La fecha de corte del mes (${fecha(p.hasta)}) ya pasó, así que ${nombreMes(p.corridos.de)} está cerrado: queda solo lo entregado${p.corridos.sgr ? ` y ${num(p.corridos.sgr)} SGR por entregar (${gsCorto(p.corridos.monto)}) pasan a ${nombreMes(p.corridos.a)}` : ""}.`
       : !p.hastaPorDefecto ? (p.corridos.sgr
         ? `Con la fecha de corte al ${fecha(p.hasta)}, ${num(p.corridos.sgr)} SGR (${gsCorto(p.corridos.monto)}) ${p.corridos.sgr === 1 ? "estimado para después de esa fecha pasa" : "estimados para después de esa fecha pasan"} de ${nombreMes(p.corridos.de)} a ${nombreMes(p.corridos.a)}.`
         : `Con la fecha de corte al ${fecha(p.hasta)} ningún SGR cambia de mes.`) : "",
-    `En ${nombreMesLargo(actual)} se proyectan ${gsCorto(tot(mesActual))}: ${gsCorto(mesActual.desa.entregado + mesActual.test.entregado)} ya entregados (${num(mesActual.entregados)} SGR) y ${gsCorto(mesActual.desa.proyectado + mesActual.test.proyectado)} por entregar (${num(mesActual.proyectados)} SGR).`,
+    `En ${nombreMesLargo(actual)} se proyectan ${gsCorto(tot(mesActual))}: ${gsCorto(mesActual.desa.entregado + mesActual.test.entregado)} ya implementados (${num(mesActual.entregados)} SGR, según la planilla de facturación) y ${gsCorto(mesActual.desa.proyectado + mesActual.test.proyectado)} por entregar (${num(mesActual.proyectados)} SGR).`,
     `Hasta diciembre suman ${gsCorto(totalAnio)}; el año siguiente acumula ${gsCorto(tot(siguiente))} en ${num(siguiente.proyectados)} SGR.`,
     venc ? `${num(p.vencidos.sgr)} SGR con la fecha vencida y sin entregar suman ${gsCorto(venc)}. No entran en ningún mes; si se entregaran este mes, el total de ${nombreMesLargo(actual)} llegaría a ${gsCorto(tot(mesActual) + venc)}.` : "",
     noIni ? `${num(p.noIniciados.sgr)} SGR que todavía no iniciaron suman ${gsCorto(noIni)}: no tienen fecha de inicio ni de entrega, así que no entran en ningún mes.` : "",
@@ -100,7 +100,7 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
       )}
 
       <section className="banda">
-        <Indicador nombre={`${MESES[+actual.slice(5, 7) - 1]} (mes en curso)`} valor={gsCorto(tot(mesActual))} nota={`${gsCorto(mesActual.desa.entregado + mesActual.test.entregado)} ya entregados`} />
+        <Indicador nombre={`${MESES[+actual.slice(5, 7) - 1]} (mes en curso)`} valor={gsCorto(tot(mesActual))} nota={`${gsCorto(mesActual.desa.entregado + mesActual.test.entregado)} ya implementados`} />
         <Indicador nombre="Por entregar hasta diciembre" valor={gsCorto(totalAnio - mesActual.desa.entregado - mesActual.test.entregado)}
           nota={p.mesCerrado && p.hasta.slice(0, 7) === actual ? `${MESES[+actual.slice(5, 7) - 1]} cerrado al ${fecha(p.hasta)}` : `incluye ${MESES[+actual.slice(5, 7) - 1]}`} />
         <Indicador nombre="Año siguiente" valor={gsCorto(tot(siguiente))} nota={`${num(siguiente.proyectados)} SGR`} />
@@ -153,9 +153,8 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
         <p className="debil" style={{ marginTop: 10, fontSize: "0.82rem" }}>
           De la planilla de desarrollo se toma solo el importe de desarrollo. De la de testing se toman el de testing y el de desarrollo, que entran juntos en el mes de fin de testing.
           Para los SGR que siguen en desarrollo y necesitan testing, el fin de testing se estima sumando a su entrega de desarrollo los días
-          hábiles de testing que surgen del importe (÷ Gs. {num(TARIFA_TEST_HORA)} por hora ÷ 8 horas). Ya entregado en el mes en curso: implementados
-          (incluidos los desestimados por el cliente, con el importe de la planilla, que ya refleja el descuento acordado) y SGR en
-          «Testing Finalizado» o «Desarrollo Finalizado» cuya fecha que manda cayó en el mes, hasta la fecha de corte ({fecha(p.corte)}).
+          hábiles de testing que surgen del importe (÷ Gs. {num(TARIFA_TEST_HORA)} por hora ÷ 8 horas). Ya entregado: solo lo implementado en el mes según la planilla de facturación, por fecha de implementación.
+          Los SGR en «Testing Finalizado» o «Desarrollo Finalizado» siguen por entregar en el mes en curso hasta que figuren implementados.
         </p>
       </section>
 
@@ -185,8 +184,9 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
               <tr><td>Planilla de desarrollo: columna «Importe Fact Desa»</td><td className="n">{num(c.planillaDesa.sgr)}</td><td className="n">{gs(c.planillaDesa.monto)}</td></tr>
               <tr><td>Planilla de testing: columna «Importe Fact Desa» (desarrollo de SGR ya en testing)</td><td className="n">{num(c.planillaTestDesa.sgr)}</td><td className="n">{gs(c.planillaTestDesa.monto)}</td></tr>
               <tr><td>Planilla de testing: columna «Importe Fact Test»</td><td className="n">{num(c.planillaTest.sgr)}</td><td className="n">{gs(c.planillaTest.monto)}</td></tr>
-              <tr className="subtotal"><td>Cartera en curso</td><td className="n">{num(enCursoSgr)}</td><td className="n">{gs(c.planillaDesa.monto + c.planillaTestDesa.monto + c.planillaTest.monto)}</td></tr>
-              <tr><td>Más: implementados en el mes, según la planilla de facturación</td><td className="n">{num(c.implementados.sgr)}</td><td className="n">+{gs(c.implementados.monto)}</td></tr>
+              <tr className="subtotal"><td>Total tomado de las planillas en curso</td><td className="n">{num(enCursoSgr + c.yaImplementados.sgr)}</td><td className="n">{gs(c.planillaDesa.monto + c.planillaTestDesa.monto + c.planillaTest.monto)}</td></tr>
+              {c.yaImplementados.sgr > 0 && <tr><td>Menos: SGR de las planillas en curso que ya figuran implementados (manda la planilla de facturación)</td><td className="n">{num(c.yaImplementados.sgr)}</td><td className="n">−{gs(c.yaImplementados.monto)}</td></tr>}
+              <tr><td>Más: implementados en {MESES_LARGOS[+actual.slice(5, 7) - 1]} según la planilla de facturación (fecha de implementación)</td><td className="n">{num(c.implementados.sgr)}</td><td className="n">+{gs(c.implementados.monto)}</td></tr>
               <tr className="subtotal"><td>Total de la proyección</td><td className="n">{num(c.total.sgr)}</td><td className="n">{gs(c.total.monto)}</td></tr>
               <tr className="grupo"><td colSpan={3}>Se reparte en</td></tr>
               {reparto.map(([t, n, m]) => <tr key={t}><td>{t}</td><td className="n">{num(n)}</td><td className="n">{gs(m)}</td></tr>)}
@@ -198,8 +198,8 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
         <p className="debil" style={{ marginTop: 10, fontSize: "0.82rem" }}>
           De la planilla de desarrollo se toma solo el importe de desarrollo; el de testing de esos SGR entrará cuando pasen a la planilla
           de testing. De la planilla de testing se toman los dos: el de testing y el de desarrollo, que entran juntos en el mes de fin de
-          testing. Los entregados en meses anteriores terminaron la fase que manda pero siguen en las planillas porque todavía no se
-          implementaron: ya contaron en su mes y no se vuelven a proyectar.
+          testing. Ya entregado es solo lo implementado según la planilla de facturación; los SGR que terminaron su fase pero esperan
+          el pase a producción quedan por entregar.
         </p>
       </section>
 
@@ -227,7 +227,8 @@ export default async function Proyeccion({ searchParams }: { searchParams: Promi
                   <td>{i.responsable}</td>
                   <td className="nombre">
                     {i.fecha ? fecha(i.fecha) : "–"}
-                    <span className="debil"> {i.base === "fin_testing" ? "fin de testing" : "fin de desarrollo"}</span>
+                    <span className="debil"> {i.base === "implementacion" ? "implementación" : i.base === "fin_testing" ? "fin de testing" : "fin de desarrollo"}</span>
+                    {i.pendientePase && <span className="etiqueta e-leve" style={{ marginLeft: 6 }} title="Terminó la fase pero todavía no pasó a producción: se cuenta como entregado recién cuando figure implementado en la planilla de facturación">Pendiente de pase a producción</span>}
                     {i.estimada && <span className="etiqueta e-leve" style={{ marginLeft: 6 }}>Estimada</span>}
                     {i.fechaAbierta && i.destino !== "entregado" && <span className="etiqueta e-neutro" style={{ marginLeft: 6 }}
                       title="El SGR sigue en pausa: la fecha se calcula con la pausa hasta el corte y se va a seguir corriendo hasta que se retome">Pausa en curso</span>}
@@ -253,7 +254,6 @@ function DestinoChip({ i, actual }: { i: ItemProyeccion; actual: string }) {
   if (i.destino === "entregado") return <span className="etiqueta e-bien">{nombreCol(actual, "")}: entregado</span>;
   if (i.destino === "vencido") return <span className="etiqueta e-mal">Vencido</span>;
   if (i.destino === "no_iniciado") return <span className="etiqueta e-neutro">No iniciado</span>;
-  if (i.destino === "entregado_antes") return <span className="etiqueta e-bien">Entregado antes{i.fecha ? ` (${i.fecha.slice(5, 7)}/${i.fecha.slice(0, 4)})` : ""}</span>;
   if (i.destino === "sin_fecha") return <span className="etiqueta e-neutro">Sin fecha vigente</span>;
   return <span className="etiqueta e-desa">{nombreCol(i.mes!, "")}</span>;
 }

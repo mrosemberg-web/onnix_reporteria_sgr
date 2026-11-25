@@ -28,7 +28,7 @@ export const ESCENARIOS: Record<Escenario, string> = {
   3: "Solo testing (desarrollo del cliente)",
 };
 
-export type Destino = "entregado" | "entregado_antes" | "proyectado" | "vencido" | "no_iniciado" | "sin_fecha";
+export type Destino = "entregado" | "proyectado" | "vencido" | "no_iniciado" | "sin_fecha";
 
 export type ItemProyeccion = {
   id_req: string;
@@ -45,7 +45,9 @@ export type ItemProyeccion = {
   lider: string | null;
   tipo: string | null;
   fecha: string | null;         // fecha que manda
-  base: "fin_testing" | "fin_desarrollo";
+  base: "fin_testing" | "fin_desarrollo" | "implementacion";
+  /** Terminó la fase que manda pero espera el pase a producción. */
+  pendientePase: boolean;
   estimada: boolean;            // fin de testing estimado por el sistema
   destino: Destino;
   mes: string | null;           // 'AAAA-MM' o 'siguiente'
@@ -87,18 +89,16 @@ function desdeEnCurso(a: Analisis, corte: string, anioCorte: number, fer: Set<st
     id_req: a.id_req, asunto: a.asunto, escenario: esc, origen: "en_curso" as const, fase: a.fase as "desa" | "test" | null, area: a.equipo,
     situacion: `${a.fase === "desa" ? "Desarrollo" : "Testing"}: ${a.estado ?? ""}`, responsable: a.nombre ?? a.usuario,
     usuarios: [a.usuario], lider: a.lider, tipo: a.tipo_servicio, base: base as ItemProyeccion["base"], desa, test,
-    desestimado: false, descuento: null, corrido: false, fechaAbierta: a.fechaAbierta,
+    desestimado: false, descuento: null, corrido: false, fechaAbierta: a.fechaAbierta, pendientePase: false,
   };
   const finalizado = a.etapa === "finalizado";
   const mesCorte = corte.slice(0, 7);
 
-  // La fase que manda ya terminó: entregado en el mes de su fecha de estado.
+  // La fase que manda ya terminó, pero entregado es solo lo implementado (planilla de facturación):
+  // queda por entregar en el mes en curso, a la espera del pase a producción.
   const fasePropia = base === "fin_desarrollo" ? "desa" : "test";
   if (finalizado && a.fase === fasePropia) {
-    const f = a.fecha_estado;
-    if (f && f.slice(0, 7) === mesCorte && f <= corte) return { ...comun, fecha: f, estimada: false, destino: "entregado", mes: mesCorte };
-    // Entregado en un mes anterior pero todavía en la planilla (sin implementar): fuera de los meses, aparte.
-    return { ...comun, fecha: f, estimada: false, destino: "entregado_antes", mes: null };
+    return { ...comun, fecha: a.fecha_estado, estimada: false, destino: "proyectado", mes: mesCorte, pendientePase: true };
   }
   // Sin fecha de inicio no hay entrega estimada: queda aparte como «no iniciado».
   if (!a.iniciado) return { ...comun, fecha: null, estimada: false, destino: "no_iniciado", mes: null };
@@ -148,41 +148,52 @@ export async function proyeccion(f: FiltrosSeguimiento, { hasta: hastaPedido }: 
   const anioCorte = +corte.slice(0, 4);
   const inicioMes = `${corte.slice(0, 7)}-01`;
 
-  const filtrados = aplicarFiltros(datos.analisis, { ...f, etapas: [], situaciones: [] }).filter((a) => a.etapa !== "sin_asignacion");
+  // SGR que ya figuran como implementados en la planilla de facturación: manda ese registro, aunque
+  // sigan en las planillas en curso (no se proyectan de nuevo).
+  const [implementadosIds, [cargaFact]] = await Promise.all([
+    sql<{ id_req: string }[]>`select id_req from requerimientos`,
+    sql<{ corte: string }[]>`
+      select coalesce(fecha_corte, (cargado_en at time zone 'America/Asuncion')::date) as corte
+      from cargas where tipo = 'facturacion' order by id desc limit 1`,
+  ]);
+  const yaImplementado = new Set(implementadosIds.map((r) => r.id_req));
+  const filtradosTodos = aplicarFiltros(datos.analisis, { ...f, etapas: [], situaciones: [] }).filter((a) => a.etapa !== "sin_asignacion");
+  const yaImplementadosEnCurso = filtradosTodos.filter((a) => yaImplementado.has(a.id_req));
+  const filtrados = filtradosTodos.filter((a) => !yaImplementado.has(a.id_req));
   const enCurso = filtrados
     .map((a) => desdeEnCurso(a, corte, anioCorte, datos.feriados))
     .filter((x): x is ItemProyeccion => x != null);
 
-  // Conciliación contra las planillas en curso (con los mismos filtros).
-  const planillaDesa = filtrados.filter((a) => a.fase === "desa"), planillaTest = filtrados.filter((a) => a.fase === "test");
-  const col = (l: typeof filtrados, k: "importe_desa" | "importe_test") => l.reduce((s, a) => s + (a[k] ?? 0), 0);
-  const conImporte = (l: typeof filtrados, k: "importe_desa" | "importe_test") => l.filter((a) => (a[k] ?? 0) > 0).length;
+  // Ya entregado = implementado en el mes en curso según la planilla de facturación (fecha de implementación).
+  const corteImpl = [corte, cargaFact?.corte && cargaFact.corte.slice(0, 7) === corte.slice(0, 7) ? cargaFact.corte : corte]
+    .sort().at(-1)!;
+  const finMes = finDeMes(corte.slice(0, 7));
 
-  // Implementados cuya fecha que manda cayó en el mes actual (hasta la fecha de corte).
+  // Conciliación contra las planillas en curso (con los mismos filtros).
+  const planillaDesa = filtradosTodos.filter((a) => a.fase === "desa"), planillaTest = filtradosTodos.filter((a) => a.fase === "test");
+  const col = (l: typeof filtradosTodos, k: "importe_desa" | "importe_test") => l.reduce((s, a) => s + (a[k] ?? 0), 0);
+  const conImporte = (l: typeof filtradosTodos, k: "importe_desa" | "importe_test") => l.filter((a) => (a[k] ?? 0) > 0).length;
+
+  // Implementados en el mes en curso: lo único que cuenta como entregado. Importes tal como vienen en la planilla.
   const historicos = await sql<FilaHistorica[]>`
     select id_req, asunto, servicio, estado, asignado_a, asignado_testing, tipo_requerimiento, departamento,
-           (case when aplica_desa then importe_desa else 0 end)::float8 as desa,
-           (case when aplica_test then importe_test else 0 end)::float8 as test,
-           coalesce(case when servicio = 'solo_desa' then fecha_fin_desa else fecha_fin_testing end, implementacion) as fecha_fin,
+           importe_desa::float8 as desa, importe_test::float8 as test, implementacion as fecha_fin,
            desestimado,
            greatest((case when aplica_desa then horas_presu_desa * ${TARIFA_DESA_HORA} - importe_desa else 0 end)
                   + (case when aplica_test then horas_presu_test * ${TARIFA_TEST_HORA} - importe_test else 0 end), 0)::float8 as descuento
     from v_requerimientos
-    where entregado and servicio in ('desa_test', 'solo_desa', 'solo_test')
-      and coalesce(case when servicio = 'solo_desa' then fecha_fin_desa else fecha_fin_testing end, implementacion) between ${inicioMes} and ${corte}`;
+    where implementacion between ${inicioMes} and ${finMes} and importe_desa + importe_test > 0`;
   const lideres = new Map(datos.analisis.map((a) => [a.usuario, a.lider]));
-  const vistos = new Set(enCurso.map((i) => i.id_req));
   const implementados: ItemProyeccion[] = historicos
-    .filter((h) => !vistos.has(h.id_req))
     .map((h) => {
-      const esc: Escenario = h.servicio === "desa_test" ? 1 : h.servicio === "solo_desa" ? 2 : 3;
+      const esc: Escenario = escenarioDe(h.desa, h.test) ?? 3;
       const usuarios = [h.asignado_a, h.asignado_testing].filter((x): x is string => !!x);
       return {
         id_req: h.id_req, asunto: h.asunto, escenario: esc, origen: "implementado" as const, fase: null, area: h.departamento,
         situacion: h.desestimado ? "Desestimado por el cliente (cuenta como entregado)" : "Implementado",
         desestimado: h.desestimado, descuento: h.desestimado && h.descuento > 0 ? h.descuento : null, corrido: false, fechaAbierta: false,
         responsable: usuarios.join(" / "), usuarios, lider: usuarios.map((u) => lideres.get(u)).find(Boolean) ?? null,
-        tipo: h.tipo_requerimiento, fecha: h.fecha_fin, base: esc === 2 ? "fin_desarrollo" as const : "fin_testing" as const,
+        tipo: h.tipo_requerimiento, fecha: h.fecha_fin, base: "implementacion" as const, pendientePase: false,
         estimada: false, destino: "entregado" as const, mes: corte.slice(0, 7), desa: h.desa, test: h.test,
       };
     })
@@ -235,12 +246,19 @@ export async function proyeccion(f: FiltrosSeguimiento, { hasta: hastaPedido }: 
     planillaTest: { filas: planillaTest.length, sgr: conImporte(planillaTest, "importe_test"), monto: col(planillaTest, "importe_test") },
     // Lo que NO se toma: el importe de testing de los SGR que siguen en la planilla de desarrollo.
     noTomadoDesa: { sgr: conImporte(planillaDesa, "importe_test"), monto: col(planillaDesa, "importe_test") },
-    implementados: { sgr: implementados.length, monto: montoItems(implementados) },
+    implementados: { sgr: implementados.length, monto: montoItems(implementados), hasta: corteImpl,
+      desa: implementados.reduce((s, i) => s + i.desa, 0), test: implementados.reduce((s, i) => s + i.test, 0) },
+    // SGR de las planillas en curso que ya figuran implementados: no se toman de las planillas en curso.
+    yaImplementados: {
+      sgr: yaImplementadosEnCurso.length,
+      monto: yaImplementadosEnCurso.reduce((s, a) => s + (a.importe_desa ?? 0) + (a.fase === "test" ? a.importe_test ?? 0 : 0), 0),
+    },
     total: { sgr: items.length, monto: montoItems(items) },
   };
   return {
     corte, anioCorte, meses, columnas, matriz, vencidos: bloque("vencido"), noIniciados: bloque("no_iniciado"), sinFecha: bloque("sin_fecha"),
-    entregadosAntes: bloque("entregado_antes"), conciliacion, items,
+    pendientesPase: { sgr: enCurso.filter((i) => i.pendientePase).length, monto: montoItems(enCurso.filter((i) => i.pendientePase)) },
+    conciliacion, items,
     cargas: datos.cargas, analisis: datos.analisis,
     hasta, hastaPorDefecto: hasta === finDeMes(corte.slice(0, 7)), limites: { min: inicioMes, max: finAnio }, mesCerrado, hoy,
     corridos: { sgr: corridos.length, monto: corridos.reduce((s, i) => s + i.desa + i.test, 0), de: mesHasta, a: mesSiguiente(mesHasta) },
