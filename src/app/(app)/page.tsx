@@ -49,6 +49,27 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           resaltarUltimo={mesEnCurso} />
       </section>
 
+      <section className="panel">
+        <div className="panel-cab">
+          <TituloRegion region="importes_mes">Importes implementados por mes</TituloRegion>
+          <p>Millones de guaraníes, según la planilla de facturación por mes de implementación. Incluye desestimados.</p>
+        </div>
+        <BarrasAcumulado unidad="M"
+          series={[
+            { nombre: "Desarrollo", color: "var(--desa)" },
+            { nombre: "Testing", color: "var(--test)" },
+          ]}
+          nombreLinea={varios ? "Importe acumulado en cada año (eje derecho)" : "Importe acumulado del año (eje derecho)"}
+          datos={mensual.map((m) => ({ etiqueta: m.etiqueta, grupo: m.anio,
+            segmentos: [Math.round(m.importe_desa / 1e6), Math.round(m.importe_test / 1e6)],
+            acumulado: Math.round(m.acumulado_importe / 1e6) }))}
+          resaltarUltimo={mesEnCurso} />
+        <p className="debil" style={{ marginTop: 8, fontSize: "0.82rem" }}>
+          Total {anios}: {gsCorto(mensual.reduce((s, m) => s + m.importe_desa, 0))} de desarrollo y {gsCorto(mensual.reduce((s, m) => s + m.importe_test, 0))} de testing.
+          Los valores del gráfico están redondeados al millón.
+        </p>
+      </section>
+
       <section className="banda" aria-label="Indicadores">
         <Indicador nombre="Horas trabajadas" valor={horas(kpis.horas_real_total)} nota={`de ${horas(kpis.horas_presu_total)} presupuestadas`} />
         <Indicador nombre="Índice de cumplimiento" valor={<EtiquetaIndice valor={idxGlobal} />} nota="presupuestadas ÷ trabajadas" />

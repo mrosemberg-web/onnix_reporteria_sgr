@@ -114,6 +114,8 @@ export type KpisReq = {
 export type MesResumen = Mes & {
   desarrollos: number; solo_test: number; acumulado_desa: number;
   facturado: number; horas_presu: number; horas_real: number;
+  /** Importes de la planilla de facturación por mes de implementación, y su acumulado del año. */
+  importe_desa: number; importe_test: number; acumulado_importe: number;
 };
 
 export async function resumen(f: Filtros) {
@@ -151,8 +153,11 @@ export async function resumen(f: Filtros) {
              coalesce(sum(horas_presu_total), 0)::float8 as horas_presu_total
       from v_requerimientos where ${filtro(f)}`,
     sql<(AggFase & { fase: Fase })[]>`select fase, ${aggFase()} from v_fases where ${filtro(f)} group by fase`,
-    sql<{ clave: string; desarrollos: number; solo_test: number; facturado: number; horas_presu: number; horas_real: number }[]>`
+    sql<{ clave: string; desarrollos: number; solo_test: number; facturado: number; horas_presu: number; horas_real: number;
+          importe_desa: number; importe_test: number }[]>`
       select to_char(implementacion, 'YYYY-MM') as clave,
+             coalesce(sum(importe_desa), 0)::float8 as importe_desa,
+             coalesce(sum(importe_test), 0)::float8 as importe_test,
              count(*) filter (where entregado and aplica_desa) as desarrollos,
              count(*) filter (where entregado and servicio = 'solo_test') as solo_test,
              coalesce(sum(total_facturar), 0)::float8 as facturado,
@@ -162,13 +167,15 @@ export async function resumen(f: Filtros) {
   ]);
   const { meses, enCurso } = construirMeses(f.anios, porMes.map((r) => r.clave));
   const datos = new Map(porMes.map((r) => [r.clave, r]));
-  let acumulado = 0, anioActual = 0;
+  let acumulado = 0, acumImporte = 0, anioActual = 0;
   const mensual: MesResumen[] = meses.map((m) => {
     const d = datos.get(m.clave);
-    if (m.anio !== anioActual) { anioActual = m.anio; acumulado = 0; } // el acumulado es por año
+    if (m.anio !== anioActual) { anioActual = m.anio; acumulado = 0; acumImporte = 0; } // el acumulado es por año
     acumulado += d?.desarrollos ?? 0;
+    acumImporte += (d?.importe_desa ?? 0) + (d?.importe_test ?? 0);
     return { ...m, desarrollos: d?.desarrollos ?? 0, solo_test: d?.solo_test ?? 0, acumulado_desa: acumulado,
-             facturado: d?.facturado ?? 0, horas_presu: d?.horas_presu ?? 0, horas_real: d?.horas_real ?? 0 };
+             facturado: d?.facturado ?? 0, horas_presu: d?.horas_presu ?? 0, horas_real: d?.horas_real ?? 0,
+             importe_desa: d?.importe_desa ?? 0, importe_test: d?.importe_test ?? 0, acumulado_importe: acumImporte };
   });
   const porFase = (x: Fase) => fases.find((r) => r.fase === x) ?? { ...AGG_VACIO, fase: x };
   return { kpis, desa: porFase("desa"), test: porFase("test"), mensual, mesEnCurso: enCurso };

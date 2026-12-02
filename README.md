@@ -143,7 +143,7 @@ Están en las vistas `v_requerimientos` y `v_fases` del archivo de migración, p
 
 ## Reportes
 
-- **Resumen:** SGR entregados por mes y acumulado del año, indicadores generales, comparación entre desarrollo y testing, y horas por mes.
+- **Resumen:** SGR entregados por mes y acumulado del año; importes implementados por mes (desarrollo y testing, en millones de Gs., con acumulado del año), indicadores generales, comparación entre desarrollo y testing, y horas por mes.
 - **Desarrollo y Testing:** productividad por persona (SGR, horas, desvío, índice, porcentaje en presupuesto, horas por SGR, SGR por mes activo, devoluciones, días netos, pausa), entregas mensuales, distribución por desvío y precisión de la estimación por SGR.
 - **Tiempos y devoluciones:** duración por fase, tramos del tiempo total de entrega, impacto de las devoluciones y SGR con más pausa.
 - **Por área y tipo:** desglose por tipo de requerimiento, departamento, equipo y solicitante.

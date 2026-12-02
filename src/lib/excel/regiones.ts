@@ -48,6 +48,14 @@ function paginaResumen(f: Filtros): DefRegion[] {
       filas: (await datos()).mensual.map((m) => ({ mes: m.etiqueta, anio: m.anio, desarrollos: m.desarrollos, solo_test: m.solo_test, acumulado: m.acumulado_desa })),
       nota: "Por mes de implementación. Incluye los SGR desestimados por el cliente, que cuentan como entregados.",
     }) },
+    { id: "importes_mes", titulo: "Importes por mes", construir: async () => una({
+      id: "importes_mes", titulo: "Importes implementados por mes",
+      columnas: cols(["mes", "Mes", "texto"], ["anio", "Año", "entero"], ["desa", "Importe desarrollo (Gs.)", "gs"],
+        ["test", "Importe testing (Gs.)", "gs"], ["total", "Total (Gs.)", "gs"], ["acumulado", "Acumulado del año (Gs.)", "gs"]),
+      filas: (await datos()).mensual.map((m) => ({ mes: m.etiqueta, anio: m.anio, desa: m.importe_desa, test: m.importe_test,
+        total: m.importe_desa + m.importe_test, acumulado: m.acumulado_importe })),
+      nota: "Importes de la planilla de facturación por mes de implementación. Incluye desestimados.",
+    }) },
     { id: "horas_mes", titulo: "Horas por mes", construir: async () => una({
       id: "horas_mes", titulo: "Horas por mes",
       columnas: cols(["mes", "Mes", "texto"], ["anio", "Año", "entero"], ["presu", "Horas presupuestadas", "horas"],
