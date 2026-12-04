@@ -15,7 +15,7 @@ const COLS: Col[] = [
   { k: "asignado_testing", t: "Testing" }, { k: "horas_test", t: "H. test", num: true }, { k: "horas_presu_test", t: "Presu. test", num: true },
   { k: "devoluciones", t: "Dev. al cliente", num: true }, { k: "horas_pausadas", t: "Pausa (h)", num: true },
   { k: "fecha_fin_desa", t: "Fin desa", fecha: true }, { k: "fecha_fin_testing", t: "Fin test", fecha: true },
-  { k: "implementacion", t: "Implementación", fecha: true }, { k: "lead_neto", t: "Días netos", num: true },
+  { k: "implementacion", t: "Implementación", fecha: true }, { k: "lead_neto", t: "Días descontando pausas", num: true },
 ];
 
 function estadoFase(real: number, presu: number) {

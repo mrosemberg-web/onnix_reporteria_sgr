@@ -376,7 +376,7 @@ export function DispersionAvance({ puntos }: {
             <title>{p.texto}</title>
           </circle>
         ))}
-        <text x={L + ancho / 2} y={H - 4} textAnchor="middle">Plazo transcurrido (sin pausas)</text>
+        <text x={L + ancho / 2} y={H - 4} textAnchor="middle">Plazo transcurrido (descontando pausas)</text>
         <text transform={`translate(12 ${T + alto / 2}) rotate(-90)`} textAnchor="middle">Horas usadas del presupuesto</text>
       </svg>
       <div className="leyenda">

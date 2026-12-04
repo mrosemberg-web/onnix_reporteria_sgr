@@ -122,7 +122,11 @@ Están en las vistas `v_requerimientos` y `v_fases` del archivo de migración, p
 - **Resto de equipos.** La fase de desarrollo existe si hay horas trabajadas o presupuestadas de desarrollo. La de testing existe si hay horas trabajadas o presupuestadas de testing. Se decide por horas y no por fechas, porque la planilla trae fechas de fin aun cuando la fase no existió.
 - **Fases independientes.** Desarrollo y testing se miden por separado, cada uno con su fecha de inicio y fin, porque no son secuenciales.
 - **Días hábiles.** Todos los plazos se cuentan en días hábiles: de lunes a viernes, sin los feriados de la tabla `feriados`, ambos extremos inclusive. Es el mismo criterio con el que el sistema de gestión calcula la entrega estimada desde la fecha de inicio.
-- **Pausas.** *Días netos = días hábiles − horas pausadas ÷ 8*: ocho horas pausadas equivalen a un día hábil.
+- **Pausas.** Los plazos se informan de dos formas:
+  - **Descontando pausas:** días hábiles menos horas pausadas ÷ 8, porque ocho horas pausadas equivalen a un día hábil. Mide el tiempo en que se trabajó sobre el SGR.
+  - **Tiempo total (con pausas):** los días hábiles transcurridos, incluido el tiempo en pausa. Es lo que el cliente vio pasar.
+
+  Cuanto más se separan las dos medidas, más tiempo estuvo detenido el SGR.
 - **Tiempo de entrega.** Va desde el inicio de la primera fase que aplique hasta la fecha de implementación, descontando las «Horas Pausadas» totales del SGR.
 - **Desarrollo y Testing como servicios.** Un SGR es un **desarrollo de Onnix** solo si tiene horas presupuestadas de desarrollo, en cualquier equipo. Sin presupuesto de desarrollo nunca cuenta como desarrollo entregado, aunque tenga horas o importe cargados; esas horas se informan aparte como «horas de desarrollo sin presupuesto». **Testing** es un servicio adicional que se presta sobre desarrollos de Onnix y sobre desarrollos internos del cliente. Cada SGR tiene un servicio: *Desarrollo con testing*, *Desarrollo sin testing*, *Solo testing (desarrollo del cliente)* o *Sin horas presupuestadas*.
 - **Estados.** PRO es *Finalizado en producción*, PAP es *Pase a producción* (terminado, todavía no pasado a PRO) y DST es *Desestimado por el cliente*. **Los tres cuentan como entregados** en todo el sistema: cantidades, tiempos de entrega y proyección. Los desestimados siguen identificados (filtro de estado, marcas en las tablas e indicador propio). Su importe es el de la planilla, que ya refleja el descuento cuando se aplicó, porque no hay un porcentaje fijo. El descuento informado es presupuesto × tarifa (Gs. 240.000 por hora de desarrollo y Gs. 200.000 por hora de testing) menos el importe.
@@ -145,7 +149,7 @@ Están en las vistas `v_requerimientos` y `v_fases` del archivo de migración, p
 
 - **Resumen:** SGR entregados por mes y acumulado del año; importes implementados por mes (desarrollo y testing, en millones de Gs., con acumulado del año), indicadores generales, comparación entre desarrollo y testing, y horas por mes.
 - **Desarrollo y Testing:** productividad por persona (SGR, horas, desvío, índice, porcentaje en presupuesto, horas por SGR, SGR por mes activo, devoluciones, días netos, pausa), entregas mensuales, distribución por desvío y precisión de la estimación por SGR.
-- **Tiempos y devoluciones:** duración por fase, tramos del tiempo total de entrega, impacto de las devoluciones y SGR con más pausa.
+- **Tiempos y devoluciones:** duración por fase, tiempo de entrega por tramos (descontando pausas), impacto de las devoluciones y SGR con más pausa.
 - **Por área y tipo:** desglose por tipo de requerimiento, departamento, equipo y solicitante.
 - **Facturación:** importes por período, SGR sin fecha de facturación y horas no facturadas.
 - **Requerimientos:** detalle buscable y ordenable, con exportación a CSV.

@@ -26,12 +26,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const rapidos = tramos.filter((t) => t.tramo <= 3).reduce((s, t) => s + t.sgr, 0);
 
   const lectura: string[] = [];
-  if (totalTramos) lectura.push(`${pct(rapidos / totalTramos)} de los SGR entregados llegaron a producción en 30 días hábiles netos o menos, contados desde el inicio de la primera fase hasta la implementación y descontando pausas.`);
+  if (totalTramos) lectura.push(`${pct(rapidos / totalTramos)} de los SGR entregados llegaron a producción en 30 días hábiles o menos descontando pausas, contados desde el inicio de la primera fase hasta la implementación.`);
   const pd = pctPausa(desa), pt = pctPausa(test);
   if (pd !== null || pt !== null) lectura.push(`Las pausas ocupan el ${pct(pd)} del tiempo hábil de desarrollo y el ${pct(pt)} del de testing. Es tiempo en que el SGR estuvo detenido, no tiempo de trabajo. El ${pct(calidad && calidad.horas_pausa_total ? calidad.horas_pausa_con_dev / calidad.horas_pausa_total : null)} de esas horas corresponde a SGR devueltos al cliente.`);
   if (sinDev?.lead_neto_med != null && conDev.length) {
     const peor = conDev.at(-1)!;
-    lectura.push(`Sin devoluciones al cliente, la mediana de entrega es de ${dias(sinDev.lead_neto_med)} netos y ${dias(sinDev.lead_hab_med)} con pausas; con ${GRUPOS[peor.grupo].toLowerCase()} pasa a ${dias(peor.lead_neto_med)} netos y ${dias(peor.lead_hab_med)} con pausas. La diferencia entre ambos es la espera del cliente.`);
+    lectura.push(`Sin devoluciones al cliente, la mediana de entrega es de ${dias(sinDev.lead_neto_med)} descontando pausas y ${dias(sinDev.lead_hab_med)} de tiempo total (con pausas); con ${GRUPOS[peor.grupo].toLowerCase()} pasa a ${dias(peor.lead_neto_med)} descontando pausas y ${dias(peor.lead_hab_med)} con pausas. La diferencia entre ambos es la espera del cliente.`);
     const idxSin = indice(sinDev);
     const dev = conDev.reduce((a, g) => ({ presu_reg: a.presu_reg + g.presu_reg, real_reg: a.real_reg + g.real_reg }), { presu_reg: 0, real_reg: 0 });
     const idxCon = indice(dev);
@@ -46,8 +46,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         bajada="Duración de cada fase y del ciclo completo, en días hábiles (lunes a viernes, sin feriados), separando el tiempo de trabajo del tiempo en pausa. Las pausas incluyen la espera cuando un SGR se devuelve al cliente por falta de datos o consultas." />
 
       <section className="banda">
-        <Indicador nombre="Desarrollo, mediana" valor={dias(desa.dias_netos_med)} nota={`${dias(desa.dias_hab_med)} con pausas`} />
-        <Indicador nombre="Testing, mediana" valor={dias(test.dias_netos_med)} nota={`${dias(test.dias_hab_med)} con pausas`} />
+        <Indicador nombre="Desarrollo, mediana descontando pausas" valor={dias(desa.dias_netos_med)} nota={`${dias(desa.dias_hab_med)} de tiempo total (con pausas)`} />
+        <Indicador nombre="Testing, mediana descontando pausas" valor={dias(test.dias_netos_med)} nota={`${dias(test.dias_hab_med)} de tiempo total (con pausas)`} />
         <Indicador nombre="Horas pausadas" valor={horas(desa.horas_pausadas + test.horas_pausadas)} nota="desarrollo y testing" />
         <Indicador nombre="Devueltos al cliente" valor={num(conDev.reduce((s, g) => s + g.sgr, 0))}
           nota={`de ${num(porDevolucion.reduce((s, g) => s + g.sgr, 0))} SGR entregados`} />
@@ -69,8 +69,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               <thead><tr><th /><th className="n">Desarrollo</th><th className="n">Testing</th></tr></thead>
               <tbody>
                 <tr><td>SGR con la fase</td><td className="n">{num(desa.sgr)}</td><td className="n">{num(test.sgr)}</td></tr>
-                <tr><td>Mediana en días hábiles, con pausas</td><td className="n">{dias(desa.dias_hab_med)}</td><td className="n">{dias(test.dias_hab_med)}</td></tr>
-                <tr><td>Mediana sin pausas</td><td className="n">{dias(desa.dias_netos_med)}</td><td className="n">{dias(test.dias_netos_med)}</td></tr>
+                <tr><td>Mediana de tiempo total, con pausas (días hábiles)</td><td className="n">{dias(desa.dias_hab_med)}</td><td className="n">{dias(test.dias_hab_med)}</td></tr>
+                <tr><td>Mediana descontando pausas (días hábiles)</td><td className="n">{dias(desa.dias_netos_med)}</td><td className="n">{dias(test.dias_netos_med)}</td></tr>
                 <tr><td>Horas pausadas</td><td className="n">{horas(desa.horas_pausadas)}</td><td className="n">{horas(test.horas_pausadas)}</td></tr>
                 <tr><td>Parte del tiempo en pausa</td><td className="n">{pct(pd)}</td><td className="n">{pct(pt)}</td></tr>
               </tbody>
@@ -79,8 +79,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         </section>
         <section className="panel">
           <div className="panel-cab">
-            <TituloRegion region="tramos">Tiempo total de entrega</TituloRegion>
-            <p>Inicio de la primera fase hasta la implementación, sin pausas.</p>
+            <TituloRegion region="tramos">Tiempo de entrega por tramos</TituloRegion>
+            <p>Inicio de la primera fase hasta la implementación, en días hábiles descontando pausas.</p>
           </div>
           <BarrasH datos={tramos.map((t) => ({ etiqueta: TRAMOS[t.tramo - 1], valor: t.sgr }))} />
         </section>
@@ -94,8 +94,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         <div className="tabla-env">
           <table>
             <thead>
-              <tr><th>Servicio</th><th className="n">SGR entregados</th><th className="n">Entrega, mediana sin pausas</th>
-                <th className="n">Entrega, mediana con pausas</th><th className="n">Pausa promedio por SGR</th></tr>
+              <tr><th>Servicio</th><th className="n">SGR entregados</th><th className="n">Entrega descontando pausas (mediana)</th>
+                <th className="n">Entrega, tiempo total con pausas (mediana)</th><th className="n">Pausa promedio por SGR</th></tr>
             </thead>
             <tbody>
               {porServicio.map((r) => (
@@ -121,8 +121,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           <table>
             <thead>
               <tr>
-                <th>Devoluciones</th><th className="n">SGR</th><th className="n">Entrega, mediana sin pausas</th>
-                <th className="n">Entrega, mediana con pausas</th><th className="n">Pausa promedio por SGR</th><th className="n">Índice de cumplimiento</th>
+                <th>Devoluciones al cliente</th><th className="n">SGR</th><th className="n">Entrega descontando pausas (mediana)</th>
+                <th className="n">Entrega, tiempo total con pausas (mediana)</th><th className="n">Pausa promedio por SGR</th><th className="n">Índice de cumplimiento</th>
               </tr>
             </thead>
             <tbody>
@@ -139,6 +139,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
             </tbody>
           </table>
         </div>
+        <p className="debil" style={{ marginTop: 10, fontSize: "0.82rem" }}>
+          Cada fila agrupa los SGR según cuántas veces se devolvieron al cliente por falta de datos o consultas. <strong>Entrega descontando
+          pausas</strong>: días hábiles desde el inicio hasta la implementación, sin contar el tiempo en pausa (8 horas pausadas = 1 día).
+          <strong> Tiempo total con pausas</strong>: los mismos días, incluido el tiempo en pausa; es lo que el cliente vio pasar. Cuanto más se
+          separan las dos columnas, más tiempo estuvo detenido el SGR, por ejemplo esperando respuestas del cliente.
+        </p>
       </section>
 
       <section className="panel">
@@ -151,7 +157,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           <table>
             <thead>
               <tr><th>SGR</th><th>Asunto</th><th>Desarrollo</th><th>Testing</th><th className="n">Devoluciones al cliente</th>
-                <th className="n">Horas pausadas</th><th className="n">Entrega con pausas</th><th className="n">Entrega sin pausas</th></tr>
+                <th className="n">Horas pausadas</th><th className="n">Entrega, tiempo total con pausas</th><th className="n">Entrega descontando pausas</th></tr>
             </thead>
             <tbody>
               {masPausados.map((r) => (

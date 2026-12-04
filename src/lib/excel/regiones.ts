@@ -74,7 +74,7 @@ const colsAgg = (incluirCliente: boolean) => cols(
   ["indice", "Índice de cumplimiento", "indice"], ["dentro", "Dentro del presupuesto", "entero"], ["leve", "Desvío hasta 10 %", "entero"],
   ["sobre", "Desvío mayor a 10 %", "entero"], ["pct_dentro", "En presupuesto (%)", "pct"], ["horas_sgr", "Horas por SGR", "horas"],
   ["devoluciones", "Devoluciones al cliente", "entero"], ["sgr_dev", "SGR devueltos al cliente", "entero"],
-  ["netos", "Duración mediana sin pausas (días hábiles)", "dias"], ["con_pausas", "Duración mediana con pausas (días hábiles)", "dias"],
+  ["netos", "Duración mediana descontando pausas (días hábiles)", "dias"], ["con_pausas", "Duración mediana, tiempo total con pausas (días hábiles)", "dias"],
   ["pausadas", "Horas pausadas", "horas"], ["pct_pausa", "Tiempo en pausa (%)", "pct"], ["importe", "Importe (Gs.)", "gs"],
 );
 const filaAgg = (a: AggFase) => {
@@ -150,33 +150,33 @@ function paginaTiempos(f: Filtros): DefRegion[] {
     { id: "duracion_fase", titulo: "Duración por fase", construir: async () => {
       const d = await datos();
       return una({ id: "duracion_fase", titulo: "Duración por fase",
-        columnas: cols(["fase", "Fase", "texto"], ["sgr", "SGR con la fase", "entero"], ["con_pausas", "Mediana con pausas (días hábiles)", "dias"],
-          ["netos", "Mediana sin pausas (días hábiles)", "dias"], ["pausadas", "Horas pausadas", "horas"], ["pct", "Parte del tiempo en pausa", "pct"]),
+        columnas: cols(["fase", "Fase", "texto"], ["sgr", "SGR con la fase", "entero"], ["con_pausas", "Mediana, tiempo total con pausas (días hábiles)", "dias"],
+          ["netos", "Mediana descontando pausas (días hábiles)", "dias"], ["pausadas", "Horas pausadas", "horas"], ["pct", "Parte del tiempo en pausa", "pct"]),
         filas: [fila("Desarrollo", d.desa), fila("Testing", d.test)] });
     } },
-    { id: "tramos", titulo: "Tiempo total de entrega", construir: async () => una({
-      id: "tramos", titulo: "Tiempo total de entrega",
-      columnas: cols(["tramo", "Días hábiles sin pausas", "texto"], ["sgr", "SGR", "entero"]),
+    { id: "tramos", titulo: "Tiempo de entrega por tramos", construir: async () => una({
+      id: "tramos", titulo: "Tiempo de entrega por tramos",
+      columnas: cols(["tramo", "Días hábiles descontando pausas", "texto"], ["sgr", "SGR", "entero"]),
       filas: (await datos()).tramos.map((t) => ({ tramo: TRAMOS[t.tramo - 1], sgr: t.sgr })),
       nota: "Desde el inicio de la primera fase hasta la implementación. Solo SGR entregados.",
     }) },
     { id: "por_servicio", titulo: "Entrega por servicio", construir: async () => una({
       id: "por_servicio", titulo: "Tiempo de entrega por servicio",
-      columnas: cols(["servicio", "Servicio", "texto"], ["sgr", "SGR entregados", "entero"], ["netos", "Mediana sin pausas (días hábiles)", "dias"],
-        ["con_pausas", "Mediana con pausas (días hábiles)", "dias"], ["pausa", "Pausa promedio por SGR (h)", "horas"]),
+      columnas: cols(["servicio", "Servicio", "texto"], ["sgr", "SGR entregados", "entero"], ["netos", "Mediana descontando pausas (días hábiles)", "dias"],
+        ["con_pausas", "Mediana, tiempo total con pausas (días hábiles)", "dias"], ["pausa", "Pausa promedio por SGR (h)", "horas"]),
       filas: (await datos()).porServicio.map((r) => ({ servicio: nombreServicio(r.servicio), sgr: r.sgr, netos: r.lead_neto_med, con_pausas: r.lead_hab_med, pausa: r.pausa_prom })),
     }) },
     { id: "por_devoluciones", titulo: "Impacto de devoluciones", construir: async () => una({
       id: "por_devoluciones", titulo: "Impacto de las devoluciones al cliente",
-      columnas: cols(["grupo", "Devoluciones al cliente", "texto"], ["sgr", "SGR", "entero"], ["netos", "Entrega, mediana sin pausas (días hábiles)", "dias"],
-        ["con_pausas", "Entrega, mediana con pausas (días hábiles)", "dias"], ["pausa", "Pausa promedio por SGR (h)", "horas"], ["indice", "Índice de cumplimiento", "indice"]),
+      columnas: cols(["grupo", "Devoluciones al cliente", "texto"], ["sgr", "SGR", "entero"], ["netos", "Entrega descontando pausas, mediana (días hábiles)", "dias"],
+        ["con_pausas", "Entrega, tiempo total con pausas, mediana (días hábiles)", "dias"], ["pausa", "Pausa promedio por SGR (h)", "horas"], ["indice", "Índice de cumplimiento", "indice"]),
       filas: (await datos()).porDevolucion.map((g) => ({ grupo: GRUPOS_DEV[g.grupo], sgr: g.sgr, netos: g.lead_neto_med, con_pausas: g.lead_hab_med, pausa: g.pausa_prom, indice: indice(g) })),
     }) },
     { id: "mas_pausados", titulo: "SGR con tiempo en pausa", construir: async () => una({
       id: "mas_pausados", titulo: "SGR con tiempo en pausa",
       columnas: cols(["sgr", "SGR", "texto"], ["asunto", "Asunto", "texto"], ["desa", "Desarrollo", "texto"], ["test", "Testing", "texto"],
         ["devoluciones", "Devoluciones al cliente", "entero"], ["pausadas", "Horas pausadas", "horas"],
-        ["con_pausas", "Entrega con pausas (días hábiles)", "dias"], ["netos", "Entrega sin pausas (días hábiles)", "dias"]),
+        ["con_pausas", "Entrega, tiempo total con pausas (días hábiles)", "dias"], ["netos", "Entrega descontando pausas (días hábiles)", "dias"]),
       filas: (await datos()).masPausados.map((r) => ({ sgr: r.id_req, asunto: r.asunto, desa: r.asignado_a, test: r.asignado_testing,
         devoluciones: r.devoluciones, pausadas: r.horas_pausadas, con_pausas: r.lead_hab, netos: r.lead_neto })),
       nota: "Lista completa, de mayor a menor tiempo en pausa (en pantalla se muestran los 12 primeros).",
@@ -200,7 +200,7 @@ function paginaDesglose(f: Filtros): DefRegion[] {
           ["desestimados", "Desestimados", "entero"], ["sgr", "SGR en total", "entero"], ["real", "Horas trabajadas", "horas"],
           ["presu", "Horas presupuestadas", "horas"], ["indice", "Índice de cumplimiento", "indice"], ["facturado", "Facturado (Gs.)", "gs"],
           ["parte", "Parte del total facturado", "pct"], ["sgr_dev", "SGR devueltos al cliente", "entero"], ["devoluciones", "Devoluciones", "entero"],
-          ["entrega", "Entrega mediana sin pausas (días hábiles)", "dias"]),
+          ["entrega", "Entrega descontando pausas, mediana (días hábiles)", "dias"]),
         filas: filas.map((r) => ({
           clave: d.clave === "servicio" ? nombreServicio(r.clave) : r.clave, desarrollos: r.desarrollos, solo_test: r.solo_test,
           desestimados: r.desestimados, sgr: r.sgr, real: r.horas_real, presu: r.horas_presu, indice: indice(r), facturado: r.facturado,
@@ -238,7 +238,7 @@ function paginaRequerimientos(f: Filtros): DefRegion[] {
       ["pa_test", "Horas pausadas testing", "horas"], ["ini_test", "Inicio testing", "fecha"], ["fin_test", "Fin testing", "fecha"],
       ["devoluciones", "Devoluciones al cliente", "entero"], ["pausadas", "Horas pausadas (total)", "horas"],
       ["implementacion", "Implementación", "fecha"], ["facturacion", "Fecha de facturación", "fecha"], ["total", "Total a facturar (Gs.)", "gs"],
-      ["con_pausas", "Entrega con pausas (días hábiles)", "dias"], ["netos", "Entrega sin pausas (días hábiles)", "dias"]),
+      ["con_pausas", "Entrega, tiempo total con pausas (días hábiles)", "dias"], ["netos", "Entrega descontando pausas (días hábiles)", "dias"]),
     filas: (await detalle(f)).map((r) => ({
       sgr: r.id_req, asunto: r.asunto, estado: nombreEstado(r.estado), servicio: nombreServicio(r.servicio), departamento: r.departamento,
       tipo: r.tipo_requerimiento, equipo: r.equipo,
@@ -340,7 +340,7 @@ function paginaEnCurso(items: Analisis[]): DefRegion[] {
     { id: "avance", titulo: "Horas contra plazo", construir: async () => una({
       id: "avance", titulo: "Horas usadas contra plazo",
       columnas: cols(["sgr", "SGR", "texto"], ["fase", "Fase", "texto"], ["responsable", "Responsable", "texto"], ["asunto", "Asunto", "texto"],
-        ["avance", "Plazo transcurrido sin pausas", "pct"], ["consumo", "Horas usadas del presupuesto", "pct"],
+        ["avance", "Plazo transcurrido descontando pausas", "pct"], ["consumo", "Horas usadas del presupuesto", "pct"],
         ["trab", "Horas trabajadas", "horas"], ["presu", "Horas presupuestadas", "horas"]),
       filas: sgr.filter((a) => a.etapa === "activo" && a.avance != null && a.consumo != null).map((a) => ({
         sgr: a.id_req, fase: FASE[a.fase], responsable: a.nombre ?? a.usuario, asunto: a.asunto, avance: a.avance, consumo: a.consumo,
